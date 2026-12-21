@@ -1,71 +1,31 @@
 <?php
 
-
 namespace Phore\CloudTool;
 
+use Psr\Log\LoggerInterface;
 
-use Phore\FileSystem\PhoreDirectory;
-use Phore\Log\PhoreLogger;
-
+/** @internal Rendered output and its template-specific actions. */
 class PhoreInputFile
 {
+    public $target;
+    public $contents;
+    public $callback;
+    public $ignoreReload;
+    public $changed;
 
-    /**
-     * @var PhoreLogger
-     */
-    private $log;
-
-    private $isModified = false;
-
-    public function __construct(PhoreLogger $logger)
+    public function __construct(string $source, string $target, array $environment, LoggerInterface $logger)
     {
-        $this->log = $logger;
-    }
-
-    public function rewriteFile($relativePath, PhoreDirectory $templateRoot, PhoreDirectory $targetDirectory, $environment) {
-
-        $templateFile = $templateRoot->withSubPath($relativePath)->assertFile();
-        $targetFile = $targetDirectory->withSubPath($relativePath)->asFile();
-
-        if ($templateFile->getExtension() === "php") {
-            // Remove .php from target filename
-            $targetFile = phore_file(substr($targetFile, 0, -4));
-            $parser = new PhorePhpTemplateParser();
-        } else {
-            $parser = new PhoreCloudToolParser("", $this->log);
-        }
-
-        CloudToolTemplate::__Reset($environment, $targetFile);
-        $this->log->debug("Parsing $templateFile");
-
-        // Parse the file
-        $parsedContent = $parser->parseFile($templateFile, $environment);
-
+        $php = substr($source, -4) === '.php';
+        $parser = $php ? new PhorePhpTemplateParser() : new PhoreCloudToolParser('', $logger);
+        CloudToolTemplate::__Reset($environment, phore_file($php ? substr($target, 0, -4) : $target));
+        $this->contents = $parser->parseFile(phore_file($source), $environment);
         $status = CloudToolTemplate::Get()->__getStatus();
-        $targetFile = $status["target_file"];
-
-        $this->log->debug(" -> Target file: '$targetFile'");
-        if ($targetFile->exists() && $targetFile->get_contents() === $parsedContent) {
-            return; // Unmodified content
-        }
-        $targetFile->getDirname()->asDirectory()->mkdir(0755);
-        $targetFile->set_contents($parsedContent);
-
-
-
-        if ($status["on_file_change_action"] !== null) {
-            $this->log->notice("File {$targetFile} changed. triggering on_file_change_action defined in template");
-            ($status["on_file_change_action"])($this);
-        }
-        if ($status["ignore_global_reload"])
-            return; // Don't set modified from this template
-        $this->isModified = true;
-
+        $this->target = (string) $status['target_file'];
+        $this->callback = $status['on_file_change_action'];
+        $this->ignoreReload = $status['ignore_global_reload'];
+        $this->changed = !is_file($this->target)
+            || $status['target_file']->get_contents() !== $this->contents;
+        $result = $this->changed ? 'changed' : 'unchanged';
+        $logger->debug("Rendered $source -> $this->target ($result)");
     }
-
-    public function isModified() : bool
-    {
-        return $this->isModified;
-    }
-
 }

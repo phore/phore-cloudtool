@@ -1,31 +1,29 @@
 <?php
 
-
 namespace Phore\CloudTool;
 
-
-use Phore\FileSystem\PhoreDirectory;
 use Phore\FileSystem\PhoreFile;
 
 class PhorePhpTemplateParser
 {
-
-    public function parseFile(PhoreFile $inputFile, $environment) : string
+    /** @internal Execute a trusted PHP template with $environment in scope. */
+    public function parseFile(PhoreFile $inputFile, $environment): string
     {
-        $output = "";
-        ob_start(function ($obBuf) use (&$output) {
-            $output = $obBuf;
-            return "";
-        });
+        $level = ob_get_level();
+        ob_start();
         try {
-            require $inputFile;
-            ob_end_clean();
-            return $output;
-        } catch (\Error $error) {
-            ob_end_clean();
-            throw new \Exception("Error on $inputFile: " . $error->getMessage() . " in {$error->getFile()}:{$error->getLine()}");
+            require (string) $inputFile;
+            return ob_get_contents();
+        } catch (\Throwable $error) {
+            throw new \RuntimeException(
+                "Rendering $inputFile failed at {$error->getFile()}:{$error->getLine()}",
+                0,
+                $error
+            );
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
         }
     }
-
-
 }
