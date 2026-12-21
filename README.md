@@ -1,7 +1,7 @@
 # CloudTool
 
 Render trusted container templates, validate the installed files and reload
-services. Requires PHP CLI and Composer. Run `composer install` in this
+services. Requires PHP CLI 8.5+, ext-yaml and Composer. Run `composer install` in this
 checkout and `composer test` to run PhpSpec.
 
 ## 1. Render a directory
@@ -71,7 +71,7 @@ example callback with an idempotent restart command, e.g.
 | `lockFile` | Blocking exclusive lock around the entire run. Defaults to `stateFile.lock` if state is configured. |
 | `stateFile` | JSON journal shared across invocations. Without it pending work lives only on the current instance. |
 | `watchFiles` | Additional required input paths. A nonempty list enables skipping when input, template and output hashes match the last success. |
-| `watchInterval` | Positive integer seconds between watch attempts, default 2. |
+| `watchInterval` | Positive integer seconds between watch attempts, default 5. |
 | `beforeRender` | Validate input before calling `environmentLoader`, which returns an array. |
 | `afterRender` | Validate installed outputs before running file callbacks or reloading. |
 | `onChange` | Run after eligible changes, a pending reload or `--force`. |
@@ -85,7 +85,9 @@ when caching is enabled. Leave the list empty for unconditional rendering.
 
 CloudTool renders everything in memory first, journals pending actions, then
 replaces each changed file by rename, preserving existing owner, group and
-basic permissions. New targets use 0644 subject to umask. Use regular files in trusted
+basic permissions. CloudTool uses phore/filesystem ^1.2.0 for atomic writes.
+New files start at 0600 or stricter. Pre-create targets with the desired
+owner and permissions for services running as another user. Use regular files in trusted
 directories. Symlink targets are unsupported. ACLs, extended attributes and
 hard links are not preserved. Keep the journal and lock outside both trees
 in a private writable directory unique to the deployment.
@@ -104,7 +106,7 @@ retries. Use `--force` on startup if services must start with identical files.
 | `--autoload FILE` | Load trusted PHP configuration |
 | `--onchange CMD` | Override the global hook |
 | `--force` | Render and trigger global hook until first success |
-| `--watch` | Poll continuously and retry failed runs |
+| `--watch` | Run immediately, then wait 5 seconds after each attempt by default. Only changed targets are rewritten. |
 | `--debug`, `-s` | Per-file logging or errors only. Debug wins. |
 | `-h`, `--help` | Print usage |
 

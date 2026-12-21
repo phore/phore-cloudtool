@@ -24,7 +24,7 @@ class PhoreInputFile
         $this->callback = $status['on_file_change_action'];
         $this->ignoreReload = $status['ignore_global_reload'];
         $this->changed = !is_file($this->target)
-            || AtomicFile::digest($this->target) !== hash('sha256', $this->contents);
+            || $status['target_file']->get_contents() !== $this->contents;
         $result = $this->changed ? 'changed' : 'unchanged';
         $logger->debug("Rendered $source -> $this->target ($result)");
     }

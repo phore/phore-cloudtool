@@ -72,7 +72,7 @@ class PhoreCloudTool
         }
 
         // Close-on-exec verhindert, dass gestartete Dienste den Lock behalten.
-        AtomicFile::ensureDirectory(dirname($lock));
+        phore_file($lock)->createPath(0755);
         $handle = @fopen($lock, 'ce');
         if (!$handle) {
             throw new RuntimeException("Cannot open apply lock $lock");
@@ -152,7 +152,7 @@ class PhoreCloudTool
         $this->save(['pending' => $pending, 'reload' => $reload]);
         foreach ($files as $name => $file) {
             if ($file->changed) {
-                AtomicFile::write($name, $file->contents);
+                phore_file($name)->createPath(0755)->set_contents($file->contents, atomic: true, ifChanged: true);
                 $this->changed[] = $name;
             }
         }
@@ -183,7 +183,7 @@ class PhoreCloudTool
             if ($json === false) {
                 throw new RuntimeException("Cannot encode state $path: " . json_last_error_msg());
             }
-            AtomicFile::write($path, $json, 0600);
+            phore_file($path)->createPath(0700)->set_contents($json, atomic: true, ifChanged: true);
         }
         $this->state = $state;
     }
@@ -201,11 +201,20 @@ class PhoreCloudTool
         return $paths;
     }
 
+    private function digest(string $path): string
+    {
+        $hash = @hash_file('sha256', $path);
+        if ($hash === false) {
+            throw new RuntimeException("Cannot hash missing or unreadable file $path");
+        }
+        return $hash;
+    }
+
     private function fingerprint(array $sources): string
     {
         $inputs = [];
         foreach (array_merge($sources, $this->configOptions->watchFiles) as $path) {
-            $inputs[$path] = AtomicFile::digest($path);
+            $inputs[$path] = $this->digest($path);
         }
         return hash('sha256', serialize([$this->templates, $this->target, $inputs]));
     }
@@ -221,7 +230,7 @@ class PhoreCloudTool
     private function outputsMatch(): bool
     {
         foreach ($this->state['outputs'] as $path => $hash) {
-            if (!is_file($path) || AtomicFile::digest($path) !== $hash) {
+            if (!is_file($path) || $this->digest($path) !== $hash) {
                 return false;
             }
         }

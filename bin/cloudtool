@@ -17,7 +17,7 @@ Usage: cloudtool --tpldir DIR --target DIR [options]
   --autoload FILE  PHP bootstrap configuring PhoreCloudTool::Config()
   --onchange CMD   Override the global reload command
   --force          Force rendering and global reload on the first successful run
-  --watch          Poll and retry failures at the configured interval
+  --watch          Poll and retry failures every 5 seconds by default
   --debug          Log individual files (overrides -s)
   -s               Errors only
   -h, --help       Show help

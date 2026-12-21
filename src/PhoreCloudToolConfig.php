@@ -26,5 +26,5 @@ class PhoreCloudToolConfig
     public $onChange;
 
     /** @var int Poll interval in seconds. */
-    public $watchInterval = 2;
+    public $watchInterval = 5;
 }

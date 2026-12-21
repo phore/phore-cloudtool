@@ -41,6 +41,27 @@ class PhoreCloudToolSpec extends ObjectBehavior
         rmdir($this->dir);
     }
 
+    public function it_defaults_to_five_seconds_and_only_replaces_changed_targets(): void
+    {
+        if ($this->config->watchInterval !== 5) {
+            throw new RuntimeException('Unexpected default watch interval');
+        }
+        $this->config->watchFiles = [];
+        $this->apply()->shouldReturn([$this->target]);
+        $inode = fileinode($this->target);
+        $this->apply()->shouldReturn([]);
+        clearstatcache();
+        if (fileinode($this->target) !== $inode || (fileperms($this->config->stateFile) & 0077) !== 0) {
+            throw new RuntimeException('Unchanged target rewritten or non-private journal');
+        }
+        file_put_contents($this->source, 'updated');
+        $this->apply()->shouldReturn([$this->target]);
+        clearstatcache();
+        if (fileinode($this->target) === $inode || file_get_contents($this->target) !== 'updated') {
+            throw new RuntimeException('Expected an atomic target replacement');
+        }
+    }
+
     public function it_orders_hooks_and_skips_unchanged_inputs_until_forced(): void
     {
         $events = [];
