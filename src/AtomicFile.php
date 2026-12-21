@@ -43,6 +43,7 @@ final class AtomicFile
                 || fwrite($stream, $contents) !== strlen($contents) || !fflush($stream)) {
                 throw new RuntimeException("Cannot stage contents of $path in $tmp");
             }
+            $mode &= ~umask();
             if ($stat !== null) {
                 if ((fileowner($tmp) !== $stat['uid'] && !chown($tmp, $stat['uid']))
                     || (filegroup($tmp) !== $stat['gid'] && !chgrp($tmp, $stat['gid']))) {

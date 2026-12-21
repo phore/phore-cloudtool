@@ -175,4 +175,34 @@ PHP
             throw new RuntimeException('Missing per-file callback');
         }
     }
+
+    public function it_runs_the_cli_with_bootstrap_text_templates_and_forced_reload(): void
+    {
+        file_put_contents($this->dir . '/in/port.conf', "port=8080\n");
+        file_put_contents($this->dir . '/bootstrap.php', <<<'PHP'
+<?php
+$config = \Phore\CloudTool\PhoreCloudTool::Config();
+$config->stateFile = __DIR__ . '/state';
+$config->watchFiles = [__FILE__];
+$config->onChange = static function () {
+    file_put_contents(__DIR__ . '/reloads', 'x', FILE_APPEND);
+};
+PHP
+        );
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/bin/cloudtool')
+            . ' --tpldir ' . escapeshellarg($this->dir . '/in')
+            . ' --target ' . escapeshellarg($this->dir . '/out')
+            . ' --autoload ' . escapeshellarg($this->dir . '/bootstrap.php');
+        foreach (['', '', ' --force'] as $flags) {
+            $lines = [];
+            exec($command . $flags . ' 2>&1', $lines, $code);
+            if ($code !== 0) {
+                throw new RuntimeException("CLI failed ($code): " . implode("\n", $lines));
+            }
+        }
+        if (file_get_contents($this->dir . '/reloads') !== 'xx'
+            || trim(file_get_contents($this->dir . '/out/port.conf')) !== 'port=8080') {
+            throw new RuntimeException('Unexpected CLI reload count or plain template output');
+        }
+    }
 }

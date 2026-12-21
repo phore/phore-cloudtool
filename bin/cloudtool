@@ -41,7 +41,9 @@ try {
         throw new InvalidArgumentException('Both --tpldir and --target are required. See --help.');
     }
     if (isset($options['autoload'])) {
-        require $options['autoload'];
+        (static function (string $path): void {
+            require $path;
+        })($options['autoload']);
     }
     $config = PhoreCloudTool::Config();
     if (isset($options['onchange'])) {

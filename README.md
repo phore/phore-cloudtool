@@ -85,7 +85,7 @@ when caching is enabled. Leave the list empty for unconditional rendering.
 
 CloudTool renders everything in memory first, journals pending actions, then
 replaces each changed file by rename, preserving existing owner, group and
-basic permissions. New targets default to 0644. Use regular files in trusted
+basic permissions. New targets use 0644 subject to umask. Use regular files in trusted
 directories. Symlink targets are unsupported. ACLs, extended attributes and
 hard links are not preserved. Keep the journal and lock outside both trees
 in a private writable directory unique to the deployment.
