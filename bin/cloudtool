@@ -1,94 +1,74 @@
-#!/usr/bin/php
+#!/usr/bin/env php
 <?php
-namespace Phore;
 
-use Phore\Cli\CliController;
 use Phore\CloudTool\PhoreCloudTool;
-use Phore\Core\Helper\PhoreConsoleColor;
 use Psr\Log\LogLevel;
 
-if (is_dir(__DIR__ . "/../vendor")) {
-    require __DIR__ . "/../vendor/autoload.php";
-} else {
-    require __DIR__ . "/../../../autoload.php";
+require ($GLOBALS['_composer_autoload_path'] ?? (is_file(__DIR__ . '/../vendor/autoload.php')
+    ? __DIR__ . '/../vendor/autoload.php'
+    : __DIR__ . '/../../../autoload.php'));
+
+$options = getopt('hs', [
+    'help', 'tpldir:', 'target:', 'autoload:', 'onchange:', 'debug', 'watch', 'force',
+]);
+if (isset($options['h']) || isset($options['help'])) {
+    echo <<<'HELP'
+Usage: cloudtool --tpldir DIR --target DIR [options]
+  --autoload FILE  PHP bootstrap configuring PhoreCloudTool::Config()
+  --onchange CMD   Override the global reload command
+  --force          Force rendering and global reload on the first successful run
+  --watch          Poll and retry failures at the configured interval
+  --debug          Log individual files (overrides -s)
+  -s               Errors only
+  -h, --help       Show help
+
+HELP;
+    exit(0);
 }
 
+$logger = phore_log();
+$logger->setLogLevel(isset($options['debug']) ? LogLevel::DEBUG
+    : (isset($options['s']) ? LogLevel::ERROR : LogLevel::NOTICE));
 
-set_exception_handler(function ($ex) {
-    phore_log()->emergency("Error: " . $ex->getMessage() . " (add -v to see full exception)");
+$report = static function (Throwable $error) use ($logger): int {
+    $logger->error(sprintf('%s at %s:%d', $error->getMessage(), $error->getFile(), $error->getLine()));
+    $code = $error->getCode();
+    return is_int($code) && $code > 0 && $code < 256 ? $code : 1;
+};
 
-    PhoreConsoleColor::SetColor("black", "red");
-    echo "\n";
-    echo "\n  " . implode(" ", $GLOBALS["argv"]);
-    echo "\n  Emergency: " . $ex->getMessage() . " (File: {$ex->getFile()}: Line: {$ex->getLine()}\n";
-    PhoreConsoleColor::Default();
-    echo "\n";
-
-    exit(254);
-});
-
-$opts = phore_getopt("hs", ["tpldir:", "target:", "onchange:", "autoload:", "debug", "watch"]);
-
-if ($opts->has("h") || $opts->has("help")) {
-    printHelp();
-    exit;
+try {
+    if (empty($options['tpldir']) || empty($options['target'])) {
+        throw new InvalidArgumentException('Both --tpldir and --target are required. See --help.');
+    }
+    if (isset($options['autoload'])) {
+        require $options['autoload'];
+    }
+    $config = PhoreCloudTool::Config();
+    if (isset($options['onchange'])) {
+        $config->onChange = $options['onchange'];
+    }
+    if (!is_int($config->watchInterval) || $config->watchInterval < 1) {
+        throw new InvalidArgumentException('watchInterval must be a positive number of seconds');
+    }
+    $tool = new PhoreCloudTool($options['tpldir'], $options['target'], $logger, $config);
+} catch (Throwable $error) {
+    exit($report($error));
 }
 
-
-$templateDir =  $opts->get("tpldir", new \InvalidArgumentException("Parameter missing: --tpldir <path> is required parameter"));
-$targetDir =    $opts->get("target", new \InvalidArgumentException("Parameter missing: --target <path> is required parameter."));
-$onChange =    $opts->get("onchange", null);
-$watch =        $opts->has("watch");
-$silent =       $opts->has("s");
-$debug =        $opts->has("debug");
-$autoload =     $opts->get("autoload", null);
-
-
-phore_log()->setLogLevel(LogLevel::NOTICE);
-if ($silent) {
-    phore_log()->setLogLevel(LogLevel::EMERGENCY);
-}
-if ($debug) {
-    phore_log()->setLogLevel(LogLevel::DEBUG);
-}
-
-if ($autoload !== null) {
-    phore_log("Loading autoload file '$autoload'");
-    require $autoload;
-}
-
+$force = isset($options['force']);
+$watch = isset($options['watch']);
 do {
-    $ct = new PhoreCloudTool($templateDir, $targetDir, phore_log());
-    $ct->parseRecursive();
-    if ($onChange !== null && $ct->isFileModified()) {
-        phore_log()->notice("Some files changed. Executing --onchange action: '$onChange'");
-        phore_exec($onChange);
+    try {
+        $tool->apply($force);
+        $force = false;
+    } catch (Throwable $error) {
+        $code = $report($error);
+        if (!$watch) {
+            exit($code);
+        }
+        $logger->warning("Retrying apply in $config->watchInterval seconds");
     }
     if ($watch) {
-        sleep(2);
+        sleep($config->watchInterval);
     }
 } while ($watch);
-
-function printHelp(string $errorMsg=null)
-{
-    if ($errorMsg !== null)
-        $errorMsg .= "\nSee '" . $GLOBALS["argv"][0] . " --help'\n";
-    echo <<<EOT
-$errorMsg
-
-Usage: {$GLOBALS["argv"][0]} [OPTIONS] --tpldir path --target path
-
-Parse template files from 'tpldir' and copy changed ones to 'target'.
-
-Options:
-  -h, --help              Show Help and exit
-      --tpldir string     The template directory to read templates from (default: PWD)
-      --target string     The target directory (default: /)
-      --onchange string   Execute a script if any file was changed
-      --autoload string   Autoload php file on startup
-  -s                      Silent mode (don't output data except for errors)
-      --debug             Be very verbose (debugging). Overrides -s
-      --watch             Parse files if they change 
-
-EOT;
-}

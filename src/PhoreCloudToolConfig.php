@@ -1,34 +1,30 @@
 <?php
 
-
 namespace Phore\CloudTool;
-
 
 class PhoreCloudToolConfig
 {
+    /** @var callable|null Returns the template environment once per render. */
+    public $environmentLoader;
 
-    /**
-     * Define a user defined env loader.
-     *
-     * This method is called every time before template
-     * parsing starts. The return value is passed to the
-     * templates as environment.
-     *
-     * <example>
-     * PhoreCloudTool::Config()->environmentLoader = function () {
-     *      return ["some"=>"env];
-     * };
-     * </example>
-     *
-     * @var callable|null
-     */
-    public $environmentLoader = null;
+    /** @var string[] Additional input paths. Set with stateFile to skip unchanged runs. */
+    public $watchFiles = [];
 
-    /**
-     * The Interval (in seconds) to sleep after each run when
-     * running in watch mode (--watch is presend)
-     *
-     * @var int
-     */
-    public $watchSleepInval = 1;
+    /** @var string|null Private JSON journal, outside the template and target trees. */
+    public $stateFile;
+
+    /** @var string|null Defaults to stateFile + ".lock" when persistence is enabled. */
+    public $lockFile;
+
+    /** @var callable|string|null Validate inputs before loading the environment. */
+    public $beforeRender;
+
+    /** @var callable|string|null Validate installed files before change actions. */
+    public $afterRender;
+
+    /** @var callable|string|null Apply changes after successful validation. */
+    public $onChange;
+
+    /** @var int Poll interval in seconds. */
+    public $watchInterval = 2;
 }
